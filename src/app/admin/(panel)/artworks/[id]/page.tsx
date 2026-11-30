@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { formatDate, formatMoney } from "@/lib/format";
 import { blobConfigured } from "@/lib/storage";
@@ -9,10 +9,15 @@ import { ArtworkFields } from "@/components/admin/artwork-fields";
 import { certificateRegister } from "@/lib/certificates";
 import { SubmitButton } from "@/components/admin/buttons";
 import { ImageUploader } from "@/components/admin/image-uploader";
-import { Checkbox, Flash, Input, PageTitle, Panel, Select, Textarea } from "@/components/admin/ui";
+import { Checkbox, Flash, Input, PageTitle, Panel, Pill, Select, Textarea } from "@/components/admin/ui";
+import { CommissionPaymentFields } from "@/components/admin/commission-job-fields";
+import { PaymentPlanFields } from "@/components/admin/payment-plan-fields";
+import { contactSuggestions } from "@/lib/commission-tracker";
+import { planBalance, planPaid, planStatusLabel } from "@/lib/payment-tracker";
 import {
   addPrintVariant,
   addStandardSizes,
+  createPaymentPlan,
   deleteArtwork,
   deleteArtworkImage,
   deletePrintVariant,
@@ -45,6 +50,15 @@ export default async function EditArtwork({ params, searchParams }: Props) {
     db.query.artworkCollections.findMany({ where: eq(schema.artworkCollections.artworkId, a.id) }),
   ]);
   const inCollections = new Set(links.map((l) => l.collectionId));
+  const [plans, suggestions] = await Promise.all([
+    db.query.paymentPlans.findMany({
+      where: eq(schema.paymentPlans.artworkId, a.id),
+      orderBy: [desc(schema.paymentPlans.createdAt)],
+      with: { payments: { columns: { amount: true } } },
+    }),
+    contactSuggestions(),
+  ]);
+  const activePlan = plans.find((pl) => pl.status === "active");
   const holdOrder = a.holdOrderId ? await db.query.orders.findFirst({ where: eq(schema.orders.id, a.holdOrderId) }) : null;
   const soldOrder = a.soldOrderId ? await db.query.orders.findFirst({ where: eq(schema.orders.id, a.soldOrderId) }) : null;
   const p = a.printProduct;
@@ -226,6 +240,60 @@ export default async function EditArtwork({ params, searchParams }: Props) {
             </div>
           )}
         </Panel>
+
+        <div id="payment-tracker" className="scroll-mt-6">
+          <Panel
+            title="Payment tracker"
+            description="For someone who takes this painting now and pays later, in instalments or at the end of the month (kwa mkopo)."
+          >
+            {plans.length > 0 && (
+              <ul className="mb-5 divide-y divide-rule border border-rule">
+                {plans.map((pl) => {
+                  const st = planStatusLabel(pl);
+                  return (
+                    <li key={pl.id}>
+                      <Link href={`/admin/payment-tracker/${pl.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-wall">
+                        <span>
+                          <span className="block font-semibold">{pl.clientName}</span>
+                          <span className="text-[0.8125rem] text-stone">
+                            Paid {formatMoney(planPaid(pl), pl.currency)} of {formatMoney(pl.price, pl.currency)}
+                            {planBalance(pl) > 0 && `, ${formatMoney(planBalance(pl), pl.currency)} still owed`}
+                          </span>
+                        </span>
+                        <Pill value={st.value}>{st.label}</Pill>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {activePlan ? (
+              <Link href={`/admin/payment-tracker/${activePlan.id}`} className="btn btn-secondary">Open in payment tracker</Link>
+            ) : (
+              <details className="group">
+                <summary className="btn btn-primary cursor-pointer list-none group-open:hidden">Add to payment tracker</summary>
+                <form action={createPaymentPlan} className="mt-2">
+                  <input type="hidden" name="artworkId" value={a.id} />
+                  <PaymentPlanFields defaultPrice={a.price} suggestions={suggestions} />
+                  <div className="mt-6 border-t border-rule pt-6">
+                    <CommissionPaymentFields optional />
+                  </div>
+                  {a.status !== "sold" && (
+                    <div className="mt-6">
+                      <Checkbox
+                        name="markSold"
+                        defaultChecked
+                        label="Mark the painting as Sold on the website"
+                        hint="So nobody else can buy it. If it comes back, set it to Available again."
+                      />
+                    </div>
+                  )}
+                  <div className="mt-6"><SubmitButton>Add to payment tracker</SubmitButton></div>
+                </form>
+              </details>
+            )}
+          </Panel>
+        </div>
 
         <Panel title="Delete artwork" description="Deleting removes the artwork and its prints from the website. Past orders keep their details. Sold originals cannot be deleted; hide them instead.">
           <form action={deleteArtwork} className="flex flex-wrap items-end gap-3">

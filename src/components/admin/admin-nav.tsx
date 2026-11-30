@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/admin/gift-cards", label: "Gift cards" },
   { href: "/admin/commissions", label: "Commissions" },
   { href: "/admin/commission-tracker", label: "Commission tracker" },
+  { href: "/admin/payment-tracker", label: "Payment tracker" },
   { href: "/admin/collectors", label: "Collector List" },
   { href: "/admin/email", label: "Email collectors" },
   { href: "/admin/messages", label: "Messages" },

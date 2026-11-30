@@ -34,8 +34,10 @@ export function WallLabel({
         </>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {mode === "original" && artwork.price !== null && artwork.status !== "sold" &&
-          (artwork.status === "available" && promotionActive() ? (
+        {mode === "original" && artwork.price !== null &&
+          (artwork.status === "sold" ? (
+            <span className="text-stone tabular-nums">{formatMoney(artwork.price, artwork.currency)}</span>
+          ) : artwork.status === "available" && promotionActive() ? (
             <span className="font-medium">
               {formatMoney(salePrice(artwork.price), artwork.currency)}{" "}
               <s className="font-normal text-stone">{formatMoney(artwork.price, artwork.currency)}</s>

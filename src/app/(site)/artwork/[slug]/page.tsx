@@ -124,8 +124,12 @@ export default async function ArtworkPage({ params }: Props) {
               </dd>
             </dl>
 
-            {forSale && a.status !== "sold" && (
-              promotionActive() && a.status === "available" ? (
+            {forSale && (
+              a.status === "sold" ? (
+                <p className="mt-6 text-[1.75rem] text-stone tabular-nums">
+                  {formatMoney(a.price, a.currency)} <span className="text-[1rem]">(sold)</span>
+                </p>
+              ) : promotionActive() && a.status === "available" ? (
                 <div className="mt-6">
                   <p className="text-[1.75rem] tabular-nums">
                     {formatMoney(salePrice(a.price!), a.currency)}{" "}

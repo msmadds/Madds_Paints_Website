@@ -944,3 +944,118 @@ export async function setGiftCardStatusAction(fd: FormData) {
   await db.update(schema.giftCards).set({ status, updatedAt: new Date() }).where(eq(schema.giftCards.id, id));
   back(`/admin/gift-cards?q=${encodeURIComponent(str(fd, "q"))}`, "ok", status === "active" ? "Gift card enabled." : "Gift card disabled. It can no longer be used at checkout.");
 }
+
+/* ------------------------------------------------------------------ */
+/* payment tracker (originals taken now, paid off later)              */
+/* ------------------------------------------------------------------ */
+
+function parsePaymentPlan(fd: FormData) {
+  const errors: string[] = [];
+  const clientName = str(fd, "clientName");
+  if (!clientName) errors.push("Enter the name of the person who has the painting.");
+  const price = optInt(fd, "planPrice");
+  if (price === null || Number.isNaN(price) || price <= 0) errors.push("Enter the agreed price as a whole number of shillings.");
+  return {
+    errors,
+    values: {
+      clientName: clientName.slice(0, 160),
+      clientContact: str(fd, "clientContact").slice(0, 200),
+      price: price as number,
+      terms: str(fd, "terms").slice(0, 200),
+      handedOverOn: optDate(fd, "handedOverOn"),
+      dueOn: optDate(fd, "dueOn"),
+      notes: str(fd, "planNotes").slice(0, 8000),
+    },
+  };
+}
+
+async function insertPlanPayment(planId: string, fd: FormData) {
+  const amount = optInt(fd, "paymentAmount");
+  if (amount === null) return null;
+  if (Number.isNaN(amount) || amount <= 0) return "Payment amount must be a whole number above zero.";
+  await db.insert(schema.paymentPlanPayments).values({
+    planId,
+    amount,
+    paidOn: optDate(fd, "paymentDate") ?? new Date().toISOString().slice(0, 10),
+    method: str(fd, "paymentMethod").slice(0, 60),
+    note: str(fd, "paymentNote").slice(0, 300),
+  });
+  return null;
+}
+
+/** From the artwork page: send this painting to the payment tracker. */
+export async function createPaymentPlan(fd: FormData) {
+  const admin = await requireAdmin();
+  const artworkId = str(fd, "artworkId");
+  const artPath = `/admin/artworks/${artworkId}`;
+  const art = await db.query.artworks.findFirst({ where: eq(schema.artworks.id, artworkId) });
+  if (!art) back("/admin/artworks", "error", "Artwork not found.");
+  const { errors, values } = parsePaymentPlan(fd);
+  if (errors.length) back(`${artPath}#payment-tracker`, "error", errors.join(" "));
+  const open = await db.query.paymentPlans.findFirst({
+    where: and(eq(schema.paymentPlans.artworkId, artworkId), eq(schema.paymentPlans.status, "active")),
+  });
+  if (open) back(`/admin/payment-tracker/${open.id}`, "error", "This painting is already in the payment tracker.");
+  const markSold = bool(fd, "markSold") && art.status !== "sold";
+  if (markSold && art.holdOrderId) {
+    back(`${artPath}#payment-tracker`, "error", "This original is held by a website order. Verify, reject or cancel that order first.");
+  }
+
+  const [row] = await db
+    .insert(schema.paymentPlans)
+    .values({ ...values, artworkId, artworkTitle: art.title, currency: art.currency })
+    .returning({ id: schema.paymentPlans.id });
+  if (markSold) {
+    await db
+      .update(schema.artworks)
+      .set({ status: "sold", soldAt: new Date(), updatedAt: new Date() })
+      .where(eq(schema.artworks.id, artworkId));
+    refreshShop();
+  }
+  console.info(`[admin] ${admin.email} added artwork ${artworkId} to the payment tracker`);
+  const payError = await insertPlanPayment(row.id, fd);
+  if (payError) back(`/admin/payment-tracker/${row.id}`, "error", `Added to the tracker, but the payment was not saved: ${payError}`);
+  back(`/admin/payment-tracker/${row.id}`, "ok", `"${art.title}" is now in the payment tracker for ${values.clientName}.`);
+}
+
+export async function updatePaymentPlan(fd: FormData) {
+  const admin = await requireAdmin();
+  const id = str(fd, "id");
+  const path = `/admin/payment-tracker/${id}`;
+  const { errors, values } = parsePaymentPlan(fd);
+  if (errors.length) back(path, "error", errors.join(" "));
+  const status = z.enum(schema.paymentPlanStatus.enumValues).safeParse(str(fd, "planStatus"));
+  await db
+    .update(schema.paymentPlans)
+    .set({ ...values, ...(status.success && { status: status.data }), updatedAt: new Date() })
+    .where(eq(schema.paymentPlans.id, id));
+  console.info(`[admin] ${admin.email} updated payment plan ${id}`);
+  back(path, "ok", "Saved.");
+}
+
+export async function addPlanPayment(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "planId");
+  const path = `/admin/payment-tracker/${id}`;
+  if (optInt(fd, "paymentAmount") === null) back(path, "error", "Enter the amount received.");
+  const payError = await insertPlanPayment(id, fd);
+  if (payError) back(path, "error", payError);
+  back(path, "ok", "Payment recorded.");
+}
+
+export async function deletePlanPayment(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "planId");
+  await db
+    .delete(schema.paymentPlanPayments)
+    .where(and(eq(schema.paymentPlanPayments.id, str(fd, "paymentId")), eq(schema.paymentPlanPayments.planId, id)));
+  back(`/admin/payment-tracker/${id}`, "ok", "Payment removed.");
+}
+
+export async function deletePaymentPlan(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "id");
+  const [plan] = await db.delete(schema.paymentPlans).where(eq(schema.paymentPlans.id, id)).returning();
+  if (!plan) back("/admin/payment-tracker", "error", "Not found.");
+  back("/admin/payment-tracker", "ok", `Removed "${plan.artworkTitle}" (${plan.clientName}) and its payments from the tracker. The painting's status was not changed.`);
+}

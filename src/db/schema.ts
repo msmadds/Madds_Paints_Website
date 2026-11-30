@@ -485,6 +485,53 @@ export const commissionImages = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Payment tracker (originals handed over now, paid off later)        */
+/* ------------------------------------------------------------------ */
+
+/** "active" until the money is in (paid in full is worked out from payments); "returned" if the painting came back. */
+export const paymentPlanStatus = pgEnum("payment_plan_status", ["active", "returned"]);
+
+export const paymentPlans = pgTable(
+  "payment_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Null only if the artwork is later deleted; the title below keeps the record readable. */
+    artworkId: uuid("artwork_id").references(() => artworks.id, { onDelete: "set null" }),
+    artworkTitle: varchar("artwork_title", { length: 200 }).notNull(),
+    clientName: varchar("client_name", { length: 160 }).notNull(),
+    clientContact: varchar("client_contact", { length: 200 }).notNull().default(""),
+    /** Agreed total for the painting. */
+    price: integer("price").notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("TZS"),
+    /** How they will pay, e.g. "3 monthly instalments" or "end of month". */
+    terms: varchar("terms", { length: 200 }).notNull().default(""),
+    handedOverOn: date("handed_over_on"),
+    /** When the full amount should be in. */
+    dueOn: date("due_on"),
+    status: paymentPlanStatus("status").notNull().default("active"),
+    notes: text("notes").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("payment_plans_artwork_idx").on(t.artworkId), index("payment_plans_status_idx").on(t.status)],
+);
+
+export const paymentPlanPayments = pgTable(
+  "payment_plan_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => paymentPlans.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    paidOn: date("paid_on").notNull(),
+    method: varchar("method", { length: 60 }).notNull().default(""),
+    note: varchar("note", { length: 300 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payment_plan_payments_plan_idx").on(t.planId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Collector list, contact, settings, security                        */
 /* ------------------------------------------------------------------ */
 
@@ -612,6 +659,15 @@ export const commissionPaymentsRelations = relations(commissionPayments, ({ one 
   job: one(commissionJobs, { fields: [commissionPayments.jobId], references: [commissionJobs.id] }),
 }));
 
+export const paymentPlansRelations = relations(paymentPlans, ({ one, many }) => ({
+  artwork: one(artworks, { fields: [paymentPlans.artworkId], references: [artworks.id] }),
+  payments: many(paymentPlanPayments),
+}));
+
+export const paymentPlanPaymentsRelations = relations(paymentPlanPayments, ({ one }) => ({
+  plan: one(paymentPlans, { fields: [paymentPlanPayments.planId], references: [paymentPlans.id] }),
+}));
+
 export const giftCardsRelations = relations(giftCards, ({ one, many }) => ({
   purchaseOrder: one(orders, { fields: [giftCards.purchaseOrderId], references: [orders.id] }),
   redemptions: many(giftCardRedemptions),
@@ -637,4 +693,6 @@ export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentStatus = (typeof paymentStatus.enumValues)[number];
 export type CommissionJob = typeof commissionJobs.$inferSelect;
 export type CommissionJobStatus = (typeof commissionJobStatus.enumValues)[number];
+export type PaymentPlan = typeof paymentPlans.$inferSelect;
+export type PaymentPlanStatus = (typeof paymentPlanStatus.enumValues)[number];
 export type ArtworkStatus = (typeof artworkStatus.enumValues)[number];
