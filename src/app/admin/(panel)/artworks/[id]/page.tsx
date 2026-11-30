@@ -55,9 +55,10 @@ export default async function EditArtwork({ params, searchParams }: Props) {
       <Link href="/admin/artworks" className="text-[0.875rem] text-stone hover:text-graphite">Artworks</Link>
       <PageTitle
         actions={
-          <div className="flex gap-3 text-[0.875rem]">
+          <div className="flex flex-wrap items-center gap-3 text-[0.875rem]">
             <Link href={`/artwork/${a.slug}`} target="_blank" className="link">View original page</Link>
             {p && <Link href={`/prints/${a.slug}`} target="_blank" className="link">View print page</Link>}
+            <Link href="/admin/artworks/new" className="btn btn-primary">Add another artwork</Link>
           </div>
         }
       >

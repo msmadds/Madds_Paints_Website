@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { asc } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ARTWORK_STATUS_LABELS, formatMoney } from "@/lib/format";
 import { Flash, PageTitle, Pill } from "@/components/admin/ui";
@@ -10,7 +10,7 @@ export const metadata = { title: "Artworks" };
 export default async function ArtworksAdmin({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const rows = await db.query.artworks.findMany({
-    orderBy: [asc(schema.artworks.sortOrder), asc(schema.artworks.createdAt)],
+    orderBy: [desc(schema.artworks.createdAt)],
     with: {
       images: { orderBy: (i, { asc }) => [asc(i.sortOrder)], limit: 1 },
       printProduct: { with: { variants: true } },
