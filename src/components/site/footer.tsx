@@ -14,6 +14,7 @@ export function Footer({ settings }: { settings: Settings }) {
         </div>
         <nav aria-label="Shop" className="grid gap-2 text-[0.9375rem] md:col-span-2">
           <Link href="/shop/originals">Originals</Link>
+          <Link href="/shop/minis">Minis</Link>
           <Link href="/shop/prints">Prints</Link>
           <Link href="/gallery">Gallery</Link>
           <Link href="/commissions">Commissions</Link>

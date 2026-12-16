@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export function ShopTabs({ active }: { active: "originals" | "prints" }) {
-  const tab = (key: "originals" | "prints", label: string) => (
+type Tab = "originals" | "minis" | "prints";
+
+export function ShopTabs({ active }: { active: Tab }) {
+  const tab = (key: Tab, label: string) => (
     <Link
       href={`/shop/${key}`}
       aria-current={active === key ? "page" : undefined}
       className={cn(
-        "display pb-2 text-[2.5rem] md:text-[4rem]",
+        "display pb-2 text-[2.25rem] md:text-[4rem]",
         active === key ? "text-graphite" : "text-stone/60 hover:text-stone",
       )}
     >
@@ -15,8 +17,9 @@ export function ShopTabs({ active }: { active: "originals" | "prints" }) {
     </Link>
   );
   return (
-    <div className="flex items-end gap-6 md:gap-10">
+    <div className="flex flex-wrap items-end gap-x-6 md:gap-x-10">
       {tab("originals", "Originals")}
+      {tab("minis", "Minis")}
       {tab("prints", "Prints")}
     </div>
   );

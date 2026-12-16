@@ -7,7 +7,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
   const [works, prints, collections] = await Promise.all([listGallery(), listPrints(), listCollections()]);
 
-  const pages = ["", "/gallery", "/shop", "/shop/originals", "/shop/prints", "/collections", "/commissions", "/about", "/contact", "/gift-cards", "/collector-list"];
+  const pages = ["", "/gallery", "/shop", "/shop/originals", "/shop/minis", "/shop/prints", "/collections", "/commissions", "/about", "/contact", "/gift-cards", "/collector-list"];
 
   return [
     ...pages.map((p) => ({ url: `${base}${p}`, changeFrequency: "weekly" as const, priority: p === "" ? 1 : 0.7 })),

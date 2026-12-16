@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { collectionsForArtwork, getArtworkBySlug, isOriginalPurchasable, primaryImage, printFromPrice } from "@/lib/catalog";
+import { collectionsForArtwork, getArtworkBySlug, isOriginalPurchasable, primaryImage, printFromPrice, miniArtworkIds } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
 import { formatDimensions, formatMoney } from "@/lib/format";
 import { PROMOTION, promotionActive, salePrice } from "@/lib/promotion";
@@ -30,7 +30,8 @@ export default async function ArtworkPage({ params }: Props) {
   const { slug } = await params;
   const [a, settings] = await Promise.all([getArtworkBySlug(slug), getSettings()]);
   if (!a) notFound();
-  const inCollections = await collectionsForArtwork(a.id);
+  const [inCollections, minis] = await Promise.all([collectionsForArtwork(a.id), miniArtworkIds()]);
+  const isMini = minis.has(a.id);
 
   const purchasable = isOriginalPurchasable(a);
   const dims = formatDimensions(a.widthCm, a.heightCm, a.depthCm);
@@ -69,8 +70,8 @@ export default async function ArtworkPage({ params }: Props) {
         }}
       />
       <nav aria-label="Breadcrumb" className="mb-6 text-[0.875rem] text-stone">
-        <Link href="/shop/originals" className="hover:text-graphite">
-          Originals
+        <Link href={isMini ? "/shop/minis" : "/shop/originals"} className="hover:text-graphite">
+          {isMini ? "Minis" : "Originals"}
         </Link>
         <span aria-hidden> / </span>
         <span className="text-graphite">{a.title}</span>

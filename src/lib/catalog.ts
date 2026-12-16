@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { connection } from "next/server";
 import { db, schema } from "@/db";
 import { releaseExpiredHoldsThrottled } from "./orders";
+import { getSettings } from "./settings";
 import type { Artwork, ArtworkImage, Collection, PrintProduct, PrintVariant } from "@/db/schema";
 
 export type PrintWithVariants = PrintProduct & { variants: PrintVariant[] };
@@ -22,14 +23,53 @@ const withRelations = () => ({
 
 const order = [asc(schema.artworks.sortOrder), desc(schema.artworks.year), desc(schema.artworks.createdAt)];
 
-/** Originals offered for sale (sold ones stay listed, marked SOLD). */
-export async function listOriginals(): Promise<ArtworkFull[]> {
+/** The collection behind the Minis tab: the one chosen in Settings, else one with the slug "minis" or "mini". */
+export async function minisCollection(): Promise<Pick<Collection, "id" | "slug" | "title"> | null> {
+  const { minisCollectionId } = await getSettings();
+  const cols = { id: schema.collections.id, slug: schema.collections.slug, title: schema.collections.title };
+  if (minisCollectionId) {
+    const [row] = await db.select(cols).from(schema.collections).where(eq(schema.collections.id, minisCollectionId)).limit(1);
+    if (row) return row;
+  }
+  const [row] = await db
+    .select(cols)
+    .from(schema.collections)
+    .where(inArray(schema.collections.slug, ["minis", "mini"]))
+    .orderBy(asc(schema.collections.slug))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Ids of the artworks tagged into the Minis collection. */
+export async function miniArtworkIds(): Promise<Set<string>> {
+  const col = await minisCollection();
+  if (!col) return new Set();
+  const rows = await db
+    .select({ id: schema.artworkCollections.artworkId })
+    .from(schema.artworkCollections)
+    .where(eq(schema.artworkCollections.collectionId, col.id));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function listForSale(): Promise<ArtworkFull[]> {
   await releaseExpiredHoldsThrottled();
   return (await db.query.artworks.findMany({
     where: and(eq(schema.artworks.published, true), isNotNull(schema.artworks.price)),
     with: withRelations(),
     orderBy: order,
   })) as ArtworkFull[];
+}
+
+/** Originals offered for sale (sold ones stay listed, marked SOLD). Minis have their own tab. */
+export async function listOriginals(): Promise<ArtworkFull[]> {
+  const [all, minis] = await Promise.all([listForSale(), miniArtworkIds()]);
+  return all.filter((a) => !minis.has(a.id));
+}
+
+/** Mini paintings for sale: originals tagged into the Minis collection. */
+export async function listMinis(): Promise<ArtworkFull[]> {
+  const [all, minis] = await Promise.all([listForSale(), miniArtworkIds()]);
+  return all.filter((a) => minis.has(a.id));
 }
 
 export async function listFeatured(limit = 6): Promise<ArtworkFull[]> {

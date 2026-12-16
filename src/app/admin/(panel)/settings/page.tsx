@@ -1,3 +1,5 @@
+import { asc } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { getSettings } from "@/lib/settings";
 import { SubmitButton } from "@/components/admin/buttons";
 import { Checkbox, Flash, Input, PageTitle, Panel, Select, Textarea } from "@/components/admin/ui";
@@ -8,6 +10,7 @@ export const metadata = { title: "Settings" };
 export default async function SettingsAdmin({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const s = await getSettings();
+  const collections = await db.query.collections.findMany({ orderBy: [asc(schema.collections.sortOrder), asc(schema.collections.title)] });
   const emailConfigured = Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
   return (
     <div className="max-w-4xl">
@@ -65,6 +68,15 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
             <Input label="Reply-to address" name="emailReplyTo" defaultValue={s.emailReplyTo} />
             <Input label="Send new-order alerts to" name="orderNotificationEmail" defaultValue={s.orderNotificationEmail} hint="Defaults to ADMIN_EMAIL." />
           </div>
+        </Panel>
+
+        <Panel title="Minis tab" description="Paintings tagged into this collection show under Shop → Minis instead of Originals. Tag paintings on each painting's page, under Collections.">
+          <Select label="Minis collection" name="minisCollectionId" defaultValue={s.minisCollectionId}>
+            <option value="">Automatic: the collection with the URL slug “minis” or “mini”</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>{c.title}</option>
+            ))}
+          </Select>
         </Panel>
 
         <Panel title="Homepage">

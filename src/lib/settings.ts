@@ -30,6 +30,10 @@ export const settingsSchema = z.object({
   /** Optional custom instructions. One step per line. Replaces the default steps. */
   mpesaInstructions: z.string().max(2000).default(""),
 
+  // Shop
+  /** Collection whose paintings appear under the Minis tab instead of Originals. Empty = a collection with the slug "minis" or "mini". */
+  minisCollectionId: z.string().max(40).default(""),
+
   // Orders & delivery
   currency: z.string().length(3).default("TZS"),
   holdHours: z.coerce.number().int().min(1).max(168).default(24),
