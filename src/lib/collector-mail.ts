@@ -124,15 +124,18 @@ function unsubscribeLinks(token: string) {
   return { page, headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } };
 }
 
-export async function subscribedCollectors() {
+/** Everyone still subscribed, or only the chosen ones (unsubscribed people are always left out). */
+export async function subscribedCollectors(onlyIds?: string[]) {
   return db.query.collectors.findMany({
-    where: isNull(schema.collectors.unsubscribedAt),
+    where: onlyIds
+      ? and(isNull(schema.collectors.unsubscribedAt), inArray(schema.collectors.id, onlyIds.length ? onlyIds : ["00000000-0000-0000-0000-000000000000"]))
+      : isNull(schema.collectors.unsubscribedAt),
     columns: { email: true, unsubscribeToken: true },
   });
 }
 
-export async function sendCampaignToCollectors(draft: CampaignDraft, artworks: CardArtwork[], settings: Settings) {
-  const people = await subscribedCollectors();
+export async function sendCampaignToCollectors(draft: CampaignDraft, artworks: CardArtwork[], settings: Settings, onlyIds?: string[]) {
+  const people = await subscribedCollectors(onlyIds);
   const mails: Mail[] = people.map((c) => {
     const { page, headers } = unsubscribeLinks(c.unsubscribeToken);
     const { html, text } = renderCampaign(draft, artworks, settings, page);

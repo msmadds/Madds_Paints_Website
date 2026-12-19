@@ -45,22 +45,36 @@ export async function sendTestCampaign(input: CampaignInput): Promise<Result> {
   return r.sent ? { ok: true, message: `Test sent to ${to}.` } : { ok: false, message: "The test could not be sent. Check the email settings." };
 }
 
-export async function sendCampaign(input: CampaignInput, expectedRecipients: number): Promise<Result> {
+/** recipientIds: null sends to everyone subscribed; a list sends only to those collectors. */
+export async function sendCampaign(input: CampaignInput, expectedRecipients: number, recipientIds: string[] | null = null): Promise<Result> {
   const p = await prepare(input);
   if ("error" in p) return { ok: false, message: p.error! };
   const left = unfilledPlaceholders(p.draft);
   if (left.length) return { ok: false, message: `Replace the placeholders first: ${left.join(", ")}` };
   if (!emailConfigured(p.settings)) return { ok: false, message: "Email is not set up yet. Add RESEND_API_KEY and EMAIL_FROM in Vercel." };
-  const people = await subscribedCollectors();
-  if (!people.length) return { ok: false, message: "Nobody is subscribed yet." };
+  const ids = recipientIds === null ? undefined : z.array(z.uuid()).max(5000).safeParse(recipientIds);
+  if (ids && !ids.success) return { ok: false, message: "The chosen collectors are not valid. Reload and try again." };
+  const only = ids?.data;
+  if (only && only.length === 0) return { ok: false, message: "Tick at least one collector." };
+  const people = await subscribedCollectors(only);
+  if (!people.length) return { ok: false, message: only ? "None of the chosen collectors are subscribed any more." : "Nobody is subscribed yet." };
   if (people.length !== expectedRecipients) {
-    return { ok: false, message: `The list changed to ${people.length} people since you opened this page. Reload and try again.` };
+    return {
+      ok: false,
+      message: only
+        ? `Only ${people.length} of the ${expectedRecipients} chosen collectors are still subscribed. Reload and choose again.`
+        : `The list changed to ${people.length} people since you opened this page. Reload and try again.`,
+    };
   }
-  const r = await sendCampaignToCollectors(p.draft, p.artworks, p.settings);
+  const r = await sendCampaignToCollectors(p.draft, p.artworks, p.settings, only);
   console.info(`[campaign] "${p.draft.subject}" sent=${r.sent} failed=${r.failed} total=${r.total}`);
   if (!r.sent) return { ok: false, message: "Nothing was sent. Check the email settings and try again." };
   return {
     ok: true,
-    message: r.failed ? `Sent to ${r.sent} of ${r.total} collectors. ${r.failed} failed; check Resend for details.` : `Sent to all ${r.sent} collectors.`,
+    message: r.failed
+      ? `Sent to ${r.sent} of ${r.total} collectors. ${r.failed} failed; check Resend for details.`
+      : only
+        ? `Sent to ${r.sent} selected collector${r.sent === 1 ? "" : "s"}.`
+        : `Sent to all ${r.sent} collectors.`,
   };
 }

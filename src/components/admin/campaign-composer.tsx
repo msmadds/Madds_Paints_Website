@@ -7,7 +7,16 @@ import { cn } from "@/lib/utils";
 
 export type PickerArtwork = { id: string; title: string; year: number | null; status: string; thumb: string | null; hasPrints: boolean };
 
-export function CampaignComposer({ artworks, recipients, emailReady }: { artworks: PickerArtwork[]; recipients: number; emailReady: boolean }) {
+export type PickerCollector = { id: string; email: string; name: string | null };
+
+export function CampaignComposer({ artworks, collectors, emailReady }: { artworks: PickerArtwork[]; collectors: PickerCollector[]; emailReady: boolean }) {
+  const [audience, setAudience] = useState<"all" | "some">("all");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const recipients = audience === "all" ? collectors.length : chosen.length;
+  const q = search.trim().toLowerCase();
+  const shownCollectors = q ? collectors.filter((c) => c.email.toLowerCase().includes(q) || (c.name ?? "").toLowerCase().includes(q)) : collectors;
+  const toggleCollector = (id: string) => setChosen((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const [templateKey, setTemplateKey] = useState<CampaignTemplateKey>("new_original");
   const [draft, setDraft] = useState<CampaignDraft>(CAMPAIGN_TEMPLATES.new_original.draft);
   const [selected, setSelected] = useState<string[]>([]);
@@ -46,8 +55,9 @@ export function CampaignComposer({ artworks, recipients, emailReady }: { artwork
     });
 
   function send() {
-    if (!window.confirm(`Send “${draft.subject}” to ${recipients} collector${recipients === 1 ? "" : "s"}? This cannot be undone.`)) return;
-    run(() => sendCampaign(input(), recipients));
+    const who = audience === "all" ? `all ${recipients} collector${recipients === 1 ? "" : "s"}` : `${recipients} selected collector${recipients === 1 ? "" : "s"}`;
+    if (!window.confirm(`Send “${draft.subject}” to ${who}? This cannot be undone.`)) return;
+    run(() => sendCampaign(input(), recipients, audience === "all" ? null : chosen));
   }
 
   const field = (label: string, name: keyof CampaignDraft, rows?: number, hint?: string) => (
@@ -138,7 +148,56 @@ export function CampaignComposer({ artworks, recipients, emailReady }: { artwork
       </section>
 
       <section className="border border-rule bg-white p-5 md:p-6">
-        <h2 className="text-[1.0625rem] font-semibold">4. Preview and send</h2>
+        <h2 className="text-[1.0625rem] font-semibold">4. Choose who receives it</h2>
+        <div className="mt-4 flex flex-wrap gap-3" role="radiogroup" aria-label="Recipients">
+          {([
+            ["all", `Everyone on the Collector List (${collectors.length})`],
+            ["some", "Only the collectors I choose"],
+          ] as const).map(([v, label]) => (
+            <label key={v} className={cn("flex cursor-pointer items-center gap-2 border px-4 py-3 text-[0.9375rem]", audience === v ? "border-graphite bg-plinth" : "border-rule")}>
+              <input type="radio" name="audience" checked={audience === v} onChange={() => setAudience(v)} className="accent-graphite" />
+              {label}
+            </label>
+          ))}
+        </div>
+        {audience === "some" && (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[16rem] flex-1">
+                <label htmlFor="cc-search" className="field-label">Search by name or email</label>
+                <input id="cc-search" className="field" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={() => setChosen((s) => [...new Set([...s, ...shownCollectors.map((c) => c.id)])])}>
+                Tick all shown
+              </button>
+              <button type="button" className="btn btn-secondary" disabled={!chosen.length} onClick={() => setChosen([])}>
+                Clear
+              </button>
+            </div>
+            <p className="mt-3 text-[0.875rem] text-stone">{chosen.length} chosen.</p>
+            {shownCollectors.length === 0 ? (
+              <p className="mt-3 text-stone">Nobody matches that search.</p>
+            ) : (
+              <ul className="mt-3 max-h-80 divide-y divide-rule overflow-y-auto border border-rule">
+                {shownCollectors.map((c) => (
+                  <li key={c.id}>
+                    <label className={cn("flex cursor-pointer items-center gap-3 px-3 py-2.5 text-[0.9375rem]", chosen.includes(c.id) && "bg-plinth")}>
+                      <input type="checkbox" checked={chosen.includes(c.id)} onChange={() => toggleCollector(c.id)} className="size-4 accent-graphite" />
+                      <span className="min-w-0">
+                        {c.name && <span className="block font-semibold">{c.name}</span>}
+                        <span className={cn("block truncate", c.name && "text-[0.8125rem] text-stone")}>{c.email}</span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="border border-rule bg-white p-5 md:p-6">
+        <h2 className="text-[1.0625rem] font-semibold">5. Preview and send</h2>
         {!emailReady && (
           <p className="mt-2 border-l-2 border-reddot pl-3 text-[0.875rem]">
             Email is not set up yet, so you can preview but not send. Add RESEND_API_KEY and EMAIL_FROM in Vercel and redeploy.
@@ -157,7 +216,7 @@ export function CampaignComposer({ artworks, recipients, emailReady }: { artwork
             disabled={pending || !emailReady || recipients === 0 || placeholders.length > 0}
             onClick={send}
           >
-            Send to {recipients} collector{recipients === 1 ? "" : "s"}
+            {audience === "all" ? `Send to all ${recipients} collector${recipients === 1 ? "" : "s"}` : `Send to ${recipients} selected collector${recipients === 1 ? "" : "s"}`}
           </button>
         </div>
         {pending && <p className="mt-3 text-[0.875rem] text-stone">Working…</p>}
