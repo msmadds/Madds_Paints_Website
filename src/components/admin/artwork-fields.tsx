@@ -1,4 +1,5 @@
 import type { Artwork } from "@/db/schema";
+import { MediumField } from "./medium-field";
 import { Checkbox, Input, Select, Textarea } from "./ui";
 
 export function ArtworkFields({ a, nextCertificate }: { a?: Artwork; nextCertificate?: string }) {
@@ -6,7 +7,7 @@ export function ArtworkFields({ a, nextCertificate }: { a?: Artwork; nextCertifi
     <div className="grid gap-5 md:grid-cols-6">
       <Input label="Title" name="title" defaultValue={a?.title} required className="md:col-span-4" />
       <Input label="Year" name="year" inputMode="numeric" defaultValue={a?.year ?? new Date().getFullYear()} className="md:col-span-2" />
-      <Input label="Medium" name="medium" defaultValue={a?.medium} placeholder="Acrylic on canvas" className="md:col-span-4" />
+      <MediumField key={`${a?.id ?? "new"}:${a?.medium ?? ""}`} value={a?.medium} className="md:col-span-4" />
       <Input label="Artist" name="artistName" defaultValue={a?.artistName ?? "MedePaints"} className="md:col-span-2" />
       <Input label="Height (cm)" name="heightCm" inputMode="decimal" defaultValue={a?.heightCm ?? ""} className="md:col-span-2" />
       <Input label="Width (cm)" name="widthCm" inputMode="decimal" defaultValue={a?.widthCm ?? ""} className="md:col-span-2" />
